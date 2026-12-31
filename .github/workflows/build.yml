@@ -1,36 +1,101 @@
+
 name: Build Filee Pro
+
 on:
   workflow_dispatch:
   push:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
-      - name: Test, lint, build
-        run: gradle --continue testDebugUnitTest lintDebug assembleDebug
-      - name: Release APK (فقط وقتی کلید امضا در Secrets تعریف شده باشد)
+
+      # ایجاد کلید Debug در مسیر مورد انتظار Gradle
+      - name: Generate Debug Keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          KEYSTORE="$GITHUB_WORKSPACE/debug.keystore"
+
+          if [ ! -f "$KEYSTORE" ]; then
+            keytool -genkeypair \
+              -v \
+              -keystore "$KEYSTORE" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          test -s "$KEYSTORE"
+          echo "Debug keystore successfully created."
+
+      # بررسی و ساخت نسخه Debug
+      - name: Test, lint and build Debug
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          gradle --no-daemon \
+            testDebugUnitTest \
+            lintDebug \
+            assembleDebug
+
+      # ساخت Release فقط در صورت تعریف کلید انتشار
+      - name: Build Release
+        shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            KEYSTORE_PATH="$RUNNER_TEMP/upload.jks" gradle :app:assembleRelease
+          set -euo pipefail
+
+          if [ -n "${KEYSTORE_BASE64:-}" ]; then
+
+            if [ -z "${STORE_PASSWORD:-}" ] || [ -z "${KEY_PASSWORD:-}" ]; then
+              echo "Release signing passwords are missing."
+              exit 1
+            fi
+
+            echo "$KEYSTORE_BASE64" | base64 -d \
+              > "$RUNNER_TEMP/upload.jks"
+
+            export KEYSTORE_PATH="$RUNNER_TEMP/upload.jks"
+
+            gradle --no-daemon :app:assembleRelease
+          else
+            echo "Release skipped: signing secrets are not configured."
           fi
-      - uses: actions/upload-artifact@v4
+
+      # ذخیره خروجی‌ها حتی در صورت شکست تست یا Build
+      - name: Upload Build Outputs
+        uses: actions/upload-artifact@v4
         if: always()
         with:
           name: filee-pro-outputs
+          if-no-files-found: warn
           path: |
             app/build/outputs/apk/**/*.apk
             **/build/reports/**
