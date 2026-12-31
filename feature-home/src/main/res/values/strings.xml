@@ -1,0 +1,11 @@
+<resources>
+    <string name="home_version_chip">v%1$s</string>
+    <string name="home_settings_cd">تنظیمات و درباره برنامه</string>
+    <string name="home_history_cd">تاریخچه کارها</string>
+    <string name="home_today_jalali">%1$s</string>
+    <string name="home_hero_title">انتخاب فایل و شروع پردازش هوشمند</string>
+    <string name="home_hero_subtitle">فایل موردنظرت را انتخاب کن تا قابلیت‌های قابل انجام روی آن را به تو نشان دهیم.</string>
+    <string name="home_pick_file_cta">انتخاب فایل</string>
+    <string name="home_offline_privacy_badge">پردازش کاملاً آفلاین روی گوشی شما</string>
+    <string name="home_version_accessibility">نسخه %1$s</string>
+</resources>
